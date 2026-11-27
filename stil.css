@@ -1209,6 +1209,8 @@ label.belege-zeile { cursor: pointer; }
 }
 .belege-fehlt { font-size: .875rem; font-weight: 600; color: var(--warnung); }
 .belege-abgegeben { font-size: .75rem; font-weight: 600; color: var(--erfolg); }
+.belege-drucken { font-size: .75rem; font-weight: 600; color: var(--akzent-schrift); }
+.belege-druck .notiz { margin: 0; }
 .belege-haken { flex: 0 0 auto; width: 24px; height: 24px; margin: 0; accent-color: var(--akzent); }
 .belege-leiste {
   position: sticky; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); z-index: 8;

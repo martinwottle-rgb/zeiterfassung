@@ -3,6 +3,7 @@
 import { dauer, dauerMitVorzeichen, uhrzeit, langesDatum, monatsname, wochenbeginn, minutenAusUhrzeit, wochentag } from './zeit.js';
 import { tagesInfo, woche, kontostand, urlaubRest, urlaubAnspruch, hinweise, monat, offeneAltbloecke, laufendeBloecke } from './rechnen.js';
 import { stempeln } from './stempeln.js';
+import { druckErinnerung } from './belege.js';
 import { alle, speichern, loeschen } from './speicher.js';
 import { tagOeffnen } from './tag_sheet.js';
 import { pcVorschlaege, reiseVorschlaege, pcUebernehmen, verwerfen } from './vorschlaege.js';
@@ -676,6 +677,19 @@ export async function zeigen(ziel, kontext) {
   const anspruch = urlaubAnspruch(einst, jahr);
   const restAnteil = anspruch > 0 ? Math.min(Math.max(rest / anspruch, 0), 1) : 0;
   const hinweisListe = hinweise(bloecke, heute, jetzt, einst);
+  // Monatsende: PDF-Belege ausdrucken
+  let druck = { anzahl: 0, faellig: false };
+  try {
+    druck = druckErinnerung(await alle('belege'), heute);
+  } catch (e) {
+    console.warn('Belege nicht geladen', e?.message);
+  }
+  const druckKarte = druck.faellig ? `
+      <section class="karte karte-link breit" aria-labelledby="k-druck">
+        <h2 id="k-druck"><a class="karte-ziel" href="#belege">Belege ausdrucken</a></h2>
+        <p>${druck.anzahl} ${druck.anzahl === 1 ? 'Beleg liegt' : 'Belege liegen'} nur als PDF vor und ${druck.anzahl === 1 ? 'muss' : 'müssen'} ausgedruckt abgegeben werden.</p>
+        <div class="karte-aktion"><a class="knopf knopf-karte" href="#belege">Zu den Belegen</a></div>
+      </section>` : '';
 
   // Untertitel unter dem Ring: Feiertag, Abwesenheit, frei oder Soll.
   let untertitel;
@@ -731,6 +745,7 @@ export async function zeigen(ziel, kontext) {
         </div>
       </section>
 
+      ${druckKarte}
       <div data-ablage-platz></div>
 
       ${kontext.laptop ? '<div class="vorschlaege-platz" data-vorschlaege></div>' : ''}

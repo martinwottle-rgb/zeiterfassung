@@ -314,3 +314,29 @@ export function belegDateiname(beleg) {
   const dateiname = teile.join(' ').replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim();
   return `${dateiname || 'Beleg'}.pdf`;
 }
+
+// Ausdrucken: Belege, die als PDF kamen, liegen nicht auf Papier vor und müssen ausgedruckt abgegeben werden.
+// Kennzeichen am Beleg: druckOffen (true = noch ausdrucken). Fehlt es, ist der Beleg noch nicht geprüft.
+export function zuDrucken(belege = []) {
+  return belege
+    .filter((b) => b && !b.geloescht && b.druckOffen === true)
+    .sort((a, b) => String(a.datum || '').localeCompare(String(b.datum || '')));
+}
+
+// Letzter Arbeitstag (Mo bis Fr) des Monats von heute ('YYYY-MM-DD'), als 'YYYY-MM-DD'
+export function letzterArbeitstag(heute) {
+  const y = Number(heute.slice(0, 4));
+  const m = Number(heute.slice(5, 7));
+  const d = new Date(Date.UTC(y, m, 0));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() - 1);
+  return `${y}-${pad2(m)}-${pad2(d.getUTCDate())}`;
+}
+
+// Erinnerung ans Ausdrucken: fällig ab dem letzten Arbeitstag des Monats oder sobald ein offener Beleg
+// aus einem früheren Monat stammt. Gibt { anzahl, faellig } zurück.
+export function druckErinnerung(belege, heute) {
+  const offen = zuDrucken(belege);
+  const monat = heute.slice(0, 7);
+  const alt = offen.some((b) => /^\d{4}-\d{2}/.test(b.datum || '') && b.datum.slice(0, 7) < monat);
+  return { anzahl: offen.length, faellig: offen.length > 0 && (alt || heute >= letzterArbeitstag(heute)) };
+}

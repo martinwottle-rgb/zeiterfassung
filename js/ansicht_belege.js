@@ -3,7 +3,7 @@
 // Auswahlmodus: Häkchen an den Belegen, darunter PDF und „Als abgegeben markieren“. Nach einer Ausgabe fragt ein
 // Banner, ob die Belege als abgegeben markiert werden sollen. Miniaturen werden nach dem Zeichnen nachgeladen.
 import { alle, bildLaden, speichern } from './speicher.js';
-import { belegDateiname, betragText, euroBetrag, istKarte, nachMonat, reiseAm } from './belege.js';
+import { belegDateiname, betragText, euroBetrag, istKarte, nachMonat, reiseAm, zuDrucken } from './belege.js';
 import { belegBearbeiten, belegErfassen } from './beleg_sheet.js';
 import { belegePdf, pdfErsteSeite } from './beleg_pdf.js';
 import { bildHolen, einrichtungLaden } from './abgleich.js';
@@ -186,6 +186,36 @@ async function minisNachladen(paare, zugNr) {
   }
 }
 
+// Einmalig je Beleg: noch nicht geprüfte Belege bekommen das Kennzeichen druckOffen (PDF dabei = ausdrucken).
+// Fehlt ein Bild (noch nicht geladen, offline), bleibt der Beleg ungeprüft und kommt beim nächsten Mal dran.
+// Gibt die geänderten Belege zurück.
+async function druckKennzeichnen(belege) {
+  const geaendert = [];
+  for (const b of belege) {
+    if (!b || b.geloescht || typeof b.druckOffen === 'boolean') continue;
+    let pdf = false;
+    let fehlt = false;
+    for (const id of b.bilder ?? []) {
+      let blob = null;
+      try {
+        blob = await ladeBild(id);
+      } catch {
+        blob = null;
+      }
+      if (!blob) {
+        fehlt = true;
+        break;
+      }
+      if (await istPdf(blob)) pdf = true;
+    }
+    if (fehlt) continue;
+    const neu = { ...b, druckOffen: pdf };
+    await speichern('belege', neu);
+    geaendert.push(neu);
+  }
+  return geaendert;
+}
+
 // Eine Zeile: Miniatur, Titel mit Datum, Kategorie und Dienstreise, rechts Betrag und Status.
 // Im Auswahlmodus mit Häkchen statt Antippen zum Öffnen.
 function zeileBauen(ctx, b, paare) {
@@ -219,6 +249,7 @@ function zeileBauen(ctx, b, paare) {
     if (Number.isFinite(eur)) rechts.append(el('span', 'notiz zahl', `≈ ${betragText(eur, 'EUR')}`));
   }
   if (b.status === 'abgegeben') rechts.append(el('span', 'belege-abgegeben', 'abgegeben'));
+  if (b.druckOffen === true) rechts.append(el('span', 'belege-drucken', 'ausdrucken'));
 
   if (ctx.auswahlModus) {
     const zeile = el('label', 'liste-zeile belege-zeile');
@@ -360,6 +391,7 @@ export async function zeigen(ziel, kontext) {
         <select id="belege-sortierung-feld" name="sortierung">${SORTIERUNG.map((s) => `<option value="${s.wert}">${s.text}</option>`).join('')}</select>
       </div>
     </div>
+    <div class="belege-banner belege-druck" data-druck hidden></div>
     <div class="belege-banner" data-banner hidden></div>
     <p class="belege-meldung" role="status" data-meldung hidden></p>
     <div data-liste></div>
@@ -373,6 +405,7 @@ export async function zeigen(ziel, kontext) {
   const auswahlKnopf = ziel.querySelector('[data-auswahl]');
   const segment = ziel.querySelector('[data-segment]');
   const bannerBox = ziel.querySelector('[data-banner]');
+  const druckBox = ziel.querySelector('[data-druck]');
   const meldungEl = ziel.querySelector('[data-meldung]');
   const liste = ziel.querySelector('[data-liste]');
   const leiste = ziel.querySelector('[data-leiste]');
@@ -491,6 +524,49 @@ export async function zeigen(ziel, kontext) {
     bannerBox.append(frage, aktionen);
   }
 
+  // Kasten „Noch ausdrucken“: Belege ohne Papier (PDF). Druck-PDF erstellen, danach als gedruckt markieren.
+  function druckZeichnen() {
+    const offen = zuDrucken(belege);
+    druckBox.replaceChildren();
+    druckBox.hidden = offen.length === 0;
+    if (!offen.length) return;
+    const n = offen.length;
+    const namen = offen.map((b) => {
+      const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(String(b.datum ?? ''));
+      const betrag = Number.isFinite(b.betrag) ? betragText(b.betrag, b.waehrung) : '';
+      return [m ? `${m[2]}.${m[1]}.` : '', txt(b.haendler) || txt(b.beschreibung) || txt(b.kategorie) || 'Beleg', betrag]
+        .filter(Boolean).join(' ');
+    });
+    const text = el('p', 'belege-banner-text', `Noch ausdrucken: ${n} ${n === 1 ? 'Beleg' : 'Belege'} ohne Papier (PDF)`);
+    const liste2 = el('p', 'notiz', namen.join(' · '));
+    const pdfKnopf = el('button', 'knopf knopf-karte haupt', 'Druck-PDF erstellen');
+    pdfKnopf.type = 'button';
+    pdfKnopf.addEventListener('click', async () => {
+      const ok = await ausgeben(ctx, offen, `Belege zum Ausdrucken ${kontext?.heute || heute()}.pdf`, pdfKnopf);
+      if (ok) gedrucktKnopf.classList.add('haupt');
+    });
+    const gedrucktKnopf = el('button', 'knopf knopf-karte', 'Als gedruckt markieren');
+    gedrucktKnopf.type = 'button';
+    gedrucktKnopf.addEventListener('click', () => gedrucktMarkieren(offen));
+    const aktionen = el('div', 'belege-banner-aktionen');
+    aktionen.append(pdfKnopf, gedrucktKnopf);
+    druckBox.append(text, liste2, aktionen);
+  }
+
+  async function gedrucktMarkieren(offen) {
+    const stand = kontext?.heute || heute();
+    const ids = new Set(offen.map((b) => b.id));
+    try {
+      for (const b of offen) await speichern('belege', { ...b, druckOffen: false, gedrucktAm: stand });
+      belege = belege.map((b) => (ids.has(b.id) ? { ...b, druckOffen: false, gedrucktAm: stand } : b));
+      meldungZeigen(`${offen.length} ${offen.length === 1 ? 'Beleg' : 'Belege'} als gedruckt markiert.`);
+    } catch (e) {
+      console.error(e);
+      meldungZeigen('Markieren hat nicht geklappt. Bitte noch einmal versuchen.', { fehler: true });
+    }
+    render();
+  }
+
   function segmentZeichnen() {
     segment.replaceChildren(...FILTER.map(({ wert, text: t }) => {
       const knopf = el('button', 'segment-teil');
@@ -597,6 +673,7 @@ export async function zeigen(ziel, kontext) {
     auswahlKnopf.hidden = belege.length === 0;
     auswahlKnopf.textContent = auswahlModus ? 'Fertig' : 'Auswählen';
     segmentZeichnen();
+    druckZeichnen();
     bannerZeichnen();
 
     liste.replaceChildren();
@@ -654,5 +731,12 @@ export async function zeigen(ziel, kontext) {
   });
 
   render();
+  // Bisherige Belege einmalig prüfen; geänderte übernehmen und neu zeichnen
+  druckKennzeichnen(belege).then((neu) => {
+    if (!neu.length || !ziel.isConnected) return;
+    const map = new Map(neu.map((b) => [b.id, b]));
+    belege = belege.map((b) => map.get(b.id) ?? b);
+    render();
+  }).catch((e) => console.warn('Druckkennzeichen nicht gesetzt', e?.message));
   if ('ResizeObserver' in window) new ResizeObserver(klebeOffset).observe(ziel.querySelector('.kopf'));
 }

@@ -611,6 +611,15 @@ function formularOeffnen(stand, kontext) {
     })
     .catch((e) => console.warn('Belege nicht geladen', e?.message));
 
+  // Schalter „Noch ausdrucken“: bei neuen Belegen aus der Quelle (PDF ja, Scan und Foto nein), sonst gespeichert
+  const druckEl = document.createElement('input');
+  druckEl.type = 'checkbox';
+  druckEl.name = 'druckOffen';
+  druckEl.setAttribute('role', 'switch');
+  druckEl.checked = stand.beleg ? stand.beleg.druckOffen === true : stand.druckOffen === true;
+  const druckLabel = el('label', 'beleg-schalter');
+  druckLabel.append(druckEl, document.createTextNode('Noch ausdrucken (kein Papierbeleg)'));
+
   // Bearbeiten: Schalter Abgegeben und Löschen
   let abgegebenEl = null;
   let abgegebenLabel = null;
@@ -726,6 +735,8 @@ function formularOeffnen(stand, kontext) {
         beschreibung: beschreibungEl.value.trim(),
         bilder,
         status: abgegebenEl ? (abgegebenEl.checked ? 'abgegeben' : 'offen') : 'offen',
+        druckOffen: druckEl.checked,
+        ...(stand.beleg?.druckOffen === true && !druckEl.checked ? { gedrucktAm: kontext.heute || '' } : {}),
         erstellt: stand.erstellt ?? Date.now(),
         reiseId: reise?.reiseId ?? '',
         text: (stand.text ?? '').slice(0, 2000),
@@ -757,6 +768,7 @@ function formularOeffnen(stand, kontext) {
     kategorieF.box,
     haendlerF.box,
     beschreibungF.box,
+    druckLabel,
     ...(abgegebenLabel ? [abgegebenLabel] : []),
     gesamtFehler,
     fuss,
@@ -836,8 +848,15 @@ async function belegPdf(datei, kontext) {
 async function erkennenUndFormular(seiten, kontext, zusatz = '') {
   const erg = await erkennungLaufen(seiten, kontext);
   const felder = erg.felder ?? leereFelder();
+  // PDF-Belege liegen nicht auf Papier vor: als „noch ausdrucken“ vormerken. Scan und Foto heißt, das Papier ist da.
+  let druckOffen = false;
+  for (const s of seiten) {
+    const blob = await seiteBlob(s).catch(() => null);
+    if (blob && await istPdf(blob).catch(() => false)) druckOffen = true;
+  }
   formularOeffnen({
     titel: 'Beleg',
+    druckOffen,
     seiten,
     felder,
     text: erg.text,
