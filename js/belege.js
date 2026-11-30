@@ -340,3 +340,46 @@ export function druckErinnerung(belege, heute) {
   const alt = offen.some((b) => /^\d{4}-\d{2}/.test(b.datum || '') && b.datum.slice(0, 7) < monat);
   return { anzahl: offen.length, faellig: offen.length > 0 && (alt || heute >= letzterArbeitstag(heute)) };
 }
+
+// Abgabe per Mail und per Post. Am Beleg: abgabeMail und abgabePost ('YYYY-MM-DD' oder null).
+// Ältere Belege kennen nur status 'abgegeben' (mit abgegebenAm): sie zählen als per Mail und per Post abgegeben.
+export function abgabeStand(beleg) {
+  const b = beleg ?? {};
+  const alt = b.abgabeMail === undefined && b.abgabePost === undefined && b.status === 'abgegeben';
+  const altWert = alt ? (b.abgegebenAm || 'ja') : null;
+  return {
+    mail: b.abgabeMail === undefined ? altWert : (b.abgabeMail || null),
+    post: b.abgabePost === undefined ? altWert : (b.abgabePost || null),
+  };
+}
+
+// Stufe der Abgabe: 'offen' (nichts), 'halb' (nur Mail oder nur Post), 'abgegeben' (beides)
+export function abgabeStufe(beleg) {
+  const { mail, post } = abgabeStand(beleg);
+  if (mail && post) return 'abgegeben';
+  if (mail || post) return 'halb';
+  return 'offen';
+}
+
+// Was für die vollständige Abgabe noch fehlt: [] oder ['Mail'], ['Post'], ['Mail', 'Post']
+export function abgabeFehlt(beleg) {
+  const { mail, post } = abgabeStand(beleg);
+  return [...(mail ? [] : ['Mail']), ...(post ? [] : ['Post'])];
+}
+
+// Neuer Beleg mit gesetzter Abgabe. art: { mail, post } mit true (heute setzen, vorhandenes Datum bleibt),
+// false (zurücksetzen) oder undefined (unverändert). status folgt: 'abgegeben' erst bei Mail und Post.
+export function abgabeSetzen(beleg, art, heute) {
+  const jetzt = abgabeStand(beleg);
+  const wert = (an, alt) => (an === undefined ? alt : an ? (alt || heute) : null);
+  const mail = wert(art?.mail, jetzt.mail);
+  const post = wert(art?.post, jetzt.post);
+  const fertig = Boolean(mail && post);
+  return {
+    ...beleg,
+    abgabeMail: mail,
+    abgabePost: post,
+    status: fertig ? 'abgegeben' : 'offen',
+    abgegebenAm: fertig ? (beleg.abgegebenAm && beleg.status === 'abgegeben' ? beleg.abgegebenAm : heute) : '',
+  };
+}

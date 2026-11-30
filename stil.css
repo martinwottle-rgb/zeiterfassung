@@ -1364,3 +1364,17 @@ button.auswertung-zeile { width: 100%; background: transparent; font: inherit; c
   font-size: .8125rem; font-weight: 600; line-height: 1.3;
   -webkit-backdrop-filter: var(--glas-filter); backdrop-filter: var(--glas-filter);
 }
+
+/* Abgabe per Mail und Post: erledigte Wege grün, fehlende rot; Leiste mit Auswahl der Abgabeart */
+.belege-abgabe { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 6px; }
+.belege-abgabe-fehlt { font-size: .75rem; font-weight: 600; color: var(--gefahr); }
+.belege-leiste-art { display: inline-flex; align-items: center; gap: 6px; font-size: .875rem; font-weight: 600; color: var(--text); }
+.belege-leiste-art select { min-height: 44px; font-size: 1rem; }
+/* Schmal: eine Zeile mit PDF, Abgabeart und Markieren; die Beschriftung bleibt für Bildschirmleser */
+@media (max-width: 560px) {
+  .belege-leiste { flex-wrap: nowrap; gap: 8px; padding: 10px; }
+  .belege-leiste .knopf { padding-inline: 12px; white-space: nowrap; }
+  .belege-leiste-art { flex: 1 1 auto; min-width: 0; }
+  .belege-leiste-art > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .belege-leiste-art select { width: 100%; min-width: 0; padding-inline: 10px; }
+}

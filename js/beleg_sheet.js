@@ -3,13 +3,14 @@
 // Scannen, Zuschneiden und Erkennung ersetzen das Sheet; der Stand des Formulars wird deshalb vorher gelesen
 // und danach wieder aufgebaut.
 import { alle, bildLaden, bildSpeichern, einstellungenLaden, loeschen, speichern } from './speicher.js';
-import { KATEGORIEN, belegLesen, betragLesen, reiseAm } from './belege.js';
+import { KATEGORIEN, abgabeSetzen, abgabeStand, belegLesen, betragLesen, reiseAm } from './belege.js';
 import { pdfErsteSeite } from './beleg_pdf.js';
 import { textErkennen } from './ocr.js';
 import { scannen } from './scanner.js';
 import { BELEG_SEITEN } from './kantenerkennung.js';
 import { zuschneiden } from './zuschnitt.js';
 import { kursHolen } from './kurs.js';
+import { heute as heuteIso } from './zeit.js';
 
 const BILD_AUSWAHL = 'image/*,.heic,.heif';
 const PDF_AUSWAHL = 'application/pdf,.pdf';
@@ -301,7 +302,8 @@ function formularOeffnen(stand, kontext) {
     },
     unsicher: [...offen],
     hinweis: '',
-    status: abgegebenEl ? (abgegebenEl.checked ? 'abgegeben' : 'offen') : stand.status,
+    status: stand.status,
+    abgabe: mailEl ? { mail: mailEl.checked, post: postEl.checked } : stand.abgabe,
   });
 
   // Scannen und Foto ersetzen das Sheet: Stand merken, danach mit den neuen Seiten wieder aufbauen
@@ -620,19 +622,28 @@ function formularOeffnen(stand, kontext) {
   const druckLabel = el('label', 'beleg-schalter');
   druckLabel.append(druckEl, document.createTextNode('Noch ausdrucken (kein Papierbeleg)'));
 
-  // Bearbeiten: Schalter Abgegeben und Löschen
-  let abgegebenEl = null;
-  let abgegebenLabel = null;
+  // Bearbeiten: Schalter „Per Mail abgegeben“ und „Per Post abgegeben“, dazu Löschen.
+  // stand.abgabe ist { mail, post } als true/false (nach Scannen) oder Datum/null (aus dem Beleg).
+  let mailEl = null;
+  let postEl = null;
+  const abgabeLabels = [];
   let loeschStart = null;
   let loeschZone = null;
   if (stand.id) {
-    abgegebenEl = document.createElement('input');
-    abgegebenEl.type = 'checkbox';
-    abgegebenEl.name = 'abgegeben';
-    abgegebenEl.setAttribute('role', 'switch');
-    abgegebenEl.checked = stand.status === 'abgegeben';
-    abgegebenLabel = el('label', 'beleg-schalter');
-    abgegebenLabel.append(abgegebenEl, document.createTextNode('Abgegeben'));
+    const abgabe = stand.abgabe ?? abgabeStand(stand.beleg);
+    const schalter = (name, text, an) => {
+      const e = document.createElement('input');
+      e.type = 'checkbox';
+      e.name = name;
+      e.setAttribute('role', 'switch');
+      e.checked = Boolean(an);
+      const label = el('label', 'beleg-schalter');
+      label.append(e, document.createTextNode(text));
+      abgabeLabels.push(label);
+      return e;
+    };
+    mailEl = schalter('abgabeMail', 'Per Mail abgegeben', abgabe.mail);
+    postEl = schalter('abgabePost', 'Per Post abgegeben', abgabe.post);
 
     loeschStart = el('button', 'beleg-loeschen', 'Beleg löschen');
     loeschStart.type = 'button';
@@ -720,8 +731,11 @@ function formularOeffnen(stand, kontext) {
     try {
       const bilder = [];
       for (const s of seiten) bilder.push(s.blob ? await bildSpeichern(s.blob) : s.id);
+      const basis = mailEl
+        ? abgabeSetzen(stand.beleg ?? {}, { mail: mailEl.checked, post: postEl.checked }, kontext.heute || heuteIso())
+        : { ...(stand.beleg ?? {}), status: 'offen' };
       await speichern('belege', {
-        ...(stand.beleg ?? {}),
+        ...basis,
         id: stand.id ?? null,
         datum: datumEl.value,
         betrag: betragWert,
@@ -734,7 +748,6 @@ function formularOeffnen(stand, kontext) {
         haendler: haendlerEl.value.trim(),
         beschreibung: beschreibungEl.value.trim(),
         bilder,
-        status: abgegebenEl ? (abgegebenEl.checked ? 'abgegeben' : 'offen') : 'offen',
         druckOffen: druckEl.checked,
         ...(stand.beleg?.druckOffen === true && !druckEl.checked ? { gedrucktAm: kontext.heute || '' } : {}),
         erstellt: stand.erstellt ?? Date.now(),
@@ -769,7 +782,7 @@ function formularOeffnen(stand, kontext) {
     haendlerF.box,
     beschreibungF.box,
     druckLabel,
-    ...(abgegebenLabel ? [abgegebenLabel] : []),
+    ...abgabeLabels,
     gesamtFehler,
     fuss,
     ...(loeschStart ? [loeschStart, loeschZone] : []),

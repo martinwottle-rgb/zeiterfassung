@@ -1,9 +1,13 @@
-// Ansicht Belege: Kopf mit „Auswählen“ und „Beleg erfassen“, Filter (Offen, Abgegeben, Alle) und die Belege je Monat.
-// Jede Monatsüberschrift klebt beim Scrollen und zeigt die Summen und einen PDF-Knopf. Antippen öffnet den Beleg.
-// Auswahlmodus: Häkchen an den Belegen, darunter PDF und „Als abgegeben markieren“. Nach einer Ausgabe fragt ein
-// Banner, ob die Belege als abgegeben markiert werden sollen. Miniaturen werden nach dem Zeichnen nachgeladen.
+// Ansicht Belege: Kopf mit „Auswählen“ und „Beleg erfassen“, Filter (Offen, Halb, Abgegeben, Alle) und die Belege je Monat.
+// Abgegeben heißt per Mail und per Post; „Halb“ ist nur eines davon. Jede Monatsüberschrift klebt beim Scrollen und
+// zeigt die Summen und einen PDF-Knopf, im Auswahlmodus dazu „Alle auswählen“. Antippen öffnet den Beleg.
+// Auswahlmodus: Häkchen an den Belegen, darunter PDF, Abgabeart (Mail und Post, nur Mail, nur Post) und „Markieren“.
+// Nach einer Ausgabe fragt ein Banner, ob die Belege als per Mail abgegeben markiert werden sollen.
 import { alle, bildLaden, speichern } from './speicher.js';
-import { belegDateiname, betragText, euroBetrag, istKarte, nachMonat, reiseAm, zuDrucken } from './belege.js';
+import {
+  abgabeFehlt, abgabeSetzen, abgabeStand, abgabeStufe, belegDateiname, betragText, euroBetrag, istKarte, nachMonat, reiseAm,
+  zuDrucken,
+} from './belege.js';
 import { belegBearbeiten, belegErfassen } from './beleg_sheet.js';
 import { belegePdf, pdfErsteSeite } from './beleg_pdf.js';
 import { bildHolen, einrichtungLaden } from './abgleich.js';
@@ -12,13 +16,21 @@ import { heute } from './zeit.js';
 const FILTER_MERKEN = 'belege-filter';
 const FILTER = [
   { wert: 'offen', text: 'Offen' },
+  { wert: 'halb', text: 'Halb' },
   { wert: 'abgegeben', text: 'Abgegeben' },
   { wert: 'alle', text: 'Alle' },
 ];
 const LEER_TEXT = {
   offen: 'Keine offenen Belege.',
+  halb: 'Keine halb abgegebenen Belege.',
   abgegeben: 'Keine abgegebenen Belege.',
 };
+// Auswahl in der Leiste: was „Markieren“ setzt
+const ABGABE_ARTEN = [
+  { wert: 'beides', text: 'Mail und Post', art: { mail: true, post: true } },
+  { wert: 'mail', text: 'Nur Mail', art: { mail: true } },
+  { wert: 'post', text: 'Nur Post', art: { post: true } },
+];
 const PLATZHALTER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
 // Zahlungsart vor dem Betrag: Karte (Rechteck mit Streifen) und Geldschein; Farbe über currentColor
 const SYMBOL_KARTE = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M2.5 9.5h19M6 15h4"/></svg>';
@@ -248,7 +260,16 @@ function zeileBauen(ctx, b, paare) {
     const eur = euroBetrag(b);
     if (Number.isFinite(eur)) rechts.append(el('span', 'notiz zahl', `≈ ${betragText(eur, 'EUR')}`));
   }
-  if (b.status === 'abgegeben') rechts.append(el('span', 'belege-abgegeben', 'abgegeben'));
+  // Abgabe: erledigte Wege grün mit Haken, fehlende rot („Post fehlt“); ganz offene Belege ohne Hinweis
+  const abgabe = abgabeStand(b);
+  if (abgabe.mail || abgabe.post) {
+    const zeile2 = el('span', 'belege-abgabe');
+    const erledigt = [abgabe.mail ? 'Mail ✓' : '', abgabe.post ? 'Post ✓' : ''].filter(Boolean).join(' ');
+    zeile2.append(el('span', 'belege-abgegeben', erledigt));
+    const fehlt = abgabeFehlt(b);
+    if (fehlt.length) zeile2.append(el('span', 'belege-abgabe-fehlt', `${fehlt.join(' und ')} fehlt`));
+    rechts.append(zeile2);
+  }
   if (b.druckOffen === true) rechts.append(el('span', 'belege-drucken', 'ausdrucken'));
 
   if (ctx.auswahlModus) {
@@ -397,7 +418,11 @@ export async function zeigen(ziel, kontext) {
     <div data-liste></div>
     <div class="belege-leiste" data-leiste hidden>
       <button type="button" class="knopf knopf-karte" data-leiste-pdf>PDF (0)</button>
-      <button type="button" class="knopf knopf-karte haupt" data-leiste-markieren>Als abgegeben markieren</button>
+      <label class="belege-leiste-art">
+        <span>Abgegeben:</span>
+        <select name="abgabe-art" data-leiste-art>${ABGABE_ARTEN.map((a) => `<option value="${a.wert}">${a.text}</option>`).join('')}</select>
+      </label>
+      <button type="button" class="knopf knopf-karte haupt" data-leiste-markieren>Markieren</button>
     </div>
   `;
 
@@ -411,6 +436,7 @@ export async function zeigen(ziel, kontext) {
   const leiste = ziel.querySelector('[data-leiste]');
   const leistePdf = ziel.querySelector('[data-leiste-pdf]');
   const leisteMarkieren = ziel.querySelector('[data-leiste-markieren]');
+  const leisteArt = ziel.querySelector('[data-leiste-art]');
   const suchFeld = ziel.querySelector('[data-suche]');
   const zahlungFeld = ziel.querySelector('#belege-zahlung-feld');
   const kategorieFeld = ziel.querySelector('#belege-kategorie-feld');
@@ -432,7 +458,7 @@ export async function zeigen(ziel, kontext) {
 
   // Segment Offen, Abgegeben, Alle
   const segmentBelege = () => belege.filter((b) => (
-    filter === 'alle' || (filter === 'abgegeben') === (b.status === 'abgegeben')
+    filter === 'alle' || abgabeStufe(b) === filter
   ));
   const sucheAktiv = () => Boolean(txt(suchText) || zahlungWahl || kategorieWahl);
   // Sichtbar sind die Belege im Segment, die zu Suche, Zahlung und Kategorie passen
@@ -478,23 +504,28 @@ export async function zeigen(ziel, kontext) {
   async function ausgabeAbschliessen(liste2, name, knopf) {
     const ok = await ausgeben(ctx, liste2, name, knopf);
     if (!ok) return;
-    const offen = liste2.filter((b) => b.status !== 'abgegeben');
+    // Das PDF geht meist per Mail raus: Banner fragt nach „per Mail abgegeben“
+    const offen = liste2.filter((b) => !abgabeStand(b).mail);
     if (offen.length) banner = offen;
     render();
   }
 
-  // Als abgegeben markieren, danach Auswahlmodus beenden und neu zeichnen
-  async function markieren(offen) {
-    const ids = new Set(offen.map((b) => b.id));
+  // Abgabe setzen (art: { mail, post }), danach Auswahlmodus beenden und neu zeichnen
+  async function markieren(liste2, art) {
     const stand = kontext?.heute || heute();
     banner = null;
     auswahlAus();
-    if (ids.size) {
+    if (liste2.length) {
       try {
-        for (const b of offen) {
-          await speichern('belege', { ...b, status: 'abgegeben', abgegebenAm: stand });
+        const neu = new Map();
+        for (const b of liste2) {
+          const n = abgabeSetzen(b, art, stand);
+          await speichern('belege', n);
+          neu.set(b.id, n);
         }
-        belege = belege.map((b) => (ids.has(b.id) ? { ...b, status: 'abgegeben', abgegebenAm: stand } : b));
+        belege = belege.map((b) => neu.get(b.id) ?? b);
+        const wege = [art.mail ? 'per Mail' : '', art.post ? 'per Post' : ''].filter(Boolean).join(' und ');
+        meldungZeigen(`${liste2.length} ${liste2.length === 1 ? 'Beleg' : 'Belege'} ${wege} abgegeben.`);
       } catch (e) {
         console.error(e);
         meldungZeigen('Markieren hat nicht geklappt. Bitte noch einmal versuchen.', { fehler: true });
@@ -509,10 +540,10 @@ export async function zeigen(ziel, kontext) {
     if (!banner) return;
     const liste2 = banner;
     const n = liste2.length;
-    const frage = el('p', 'belege-banner-text', `${n} ${n === 1 ? 'Beleg' : 'Belege'} als abgegeben markieren?`);
+    const frage = el('p', 'belege-banner-text', `${n} ${n === 1 ? 'Beleg' : 'Belege'} als per Mail abgegeben markieren?`);
     const ja = el('button', 'knopf knopf-karte haupt', 'Markieren');
     ja.type = 'button';
-    ja.addEventListener('click', () => markieren(liste2));
+    ja.addEventListener('click', () => markieren(liste2, { mail: true }));
     const nein = el('button', 'knopf knopf-karte', 'Nicht jetzt');
     nein.type = 'button';
     nein.addEventListener('click', () => {
@@ -622,6 +653,21 @@ export async function zeigen(ziel, kontext) {
     pdf.setAttribute('aria-label', `PDF Kreditkarte für ${g.monat ? g.titel : 'Belege ohne Datum'}`);
     pdf.addEventListener('click', () => gruppePdf(g, pdf));
     rechts.append(pdf);
+    // Auswahlmodus: alle sichtbaren Belege des Monats an- oder abwählen
+    if (auswahlModus) {
+      const alleGewaehlt = g.belege.every((b) => gewaehlt.has(b.id));
+      const alleKnopf = el('button', 'belege-pdf belege-alle', alleGewaehlt ? 'Keine auswählen' : 'Alle auswählen');
+      alleKnopf.type = 'button';
+      alleKnopf.setAttribute('aria-label', `${alleGewaehlt ? 'Keine' : 'Alle'} Belege aus ${g.monat ? g.titel : 'ohne Datum'} auswählen`);
+      alleKnopf.addEventListener('click', () => {
+        for (const b of g.belege) {
+          if (alleGewaehlt) gewaehlt.delete(b.id);
+          else gewaehlt.add(b.id);
+        }
+        render();
+      });
+      rechts.append(alleKnopf);
+    }
     kopf.append(titel, rechts);
 
     const ul = el('ul', 'liste belege-liste');
@@ -640,6 +686,7 @@ export async function zeigen(ziel, kontext) {
     leistePdf.textContent = `PDF (${n})`;
     leistePdf.disabled = n === 0;
     leisteMarkieren.disabled = n === 0;
+    leisteArt.disabled = n === 0;
   }
 
   // Monatsgruppen und Zeilen in der gewählten Sortierung. „Älteste zuerst“ dreht die Reihenfolge um,
@@ -708,7 +755,8 @@ export async function zeigen(ziel, kontext) {
     ausgabeAbschliessen(liste2, name, leistePdf);
   });
   leisteMarkieren.addEventListener('click', () => {
-    markieren(gewaehltListe().filter((b) => b.status !== 'abgegeben'));
+    const art = (ABGABE_ARTEN.find((a) => a.wert === leisteArt.value) ?? ABGABE_ARTEN[0]).art;
+    markieren(gewaehltListe(), art);
   });
 
   // Suche und Auswahlen zeichnen nur die Liste neu, das Suchfeld behält Fokus und Wert
