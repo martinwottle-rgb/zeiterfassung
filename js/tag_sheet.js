@@ -298,7 +298,6 @@ export async function tagOeffnen(datum, kontext) {
   function pauseAnzeigen() {
     const text = pauseFeld.value;
     const leer = text.trim() === '';
-    pauseSchalter.disabled = !leer;
     pauseSchalter.checked = leer && schalterAn;
     if (leer) {
       erkennung.textContent = '';
@@ -322,8 +321,13 @@ export async function tagOeffnen(datum, kontext) {
   }
 
   pauseSchalter.checked = schalterAn;
-  pauseSchalter.addEventListener('change', () => {
+  // 'input' statt 'change': das Formular rechnet schon bei 'input' neu und würde den Schalter sonst zurücksetzen
+  pauseSchalter.addEventListener('input', (e) => {
+    e.stopPropagation();
     schalterAn = pauseSchalter.checked;
+    // Einschalten ersetzt eine eingetragene Pause durch die gesetzliche
+    if (schalterAn) pauseFeld.value = '';
+    aktualisieren();
   });
 
   // Vorläufige Blockliste aus den gültigen Zeilen, für die Kennzahlen
