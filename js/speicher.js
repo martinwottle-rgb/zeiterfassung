@@ -57,9 +57,37 @@ function abschluss(t) {
   });
 }
 
+// Zwischenspeicher für alle() und die Einstellungen: spart beim Wechsel der Ansicht das erneute Lesen aus IndexedDB
+// (auf dem iPhone der langsamste Teil). Jede schreibende Transaktion verwirft ihn sofort und noch einmal nach dem
+// Abschluss; ein Lesevorgang, der während eines Schreibens lief, wird nicht übernommen (stand hat sich geändert).
+let stand = 0;
+const zwischen = new Map();
+export function zwischenspeicherLeeren() {
+  stand += 1;
+  zwischen.clear();
+}
+const kopie = (wert) => (wert === undefined ? undefined : structuredClone(wert));
+
 async function transaktion(speicher, modus) {
   const d = await db();
-  return d.transaction(speicher, modus);
+  const t = d.transaction(speicher, modus);
+  if (modus === 'readwrite') {
+    zwischenspeicherLeeren();
+    t.addEventListener('complete', zwischenspeicherLeeren);
+    t.addEventListener('abort', zwischenspeicherLeeren);
+    t.addEventListener('error', zwischenspeicherLeeren);
+  }
+  return t;
+}
+
+// Liest über den Zwischenspeicher; laden() liefert den frischen Wert aus IndexedDB.
+async function zwischengespeichert(schluessel, laden) {
+  const z = zwischen.get(schluessel);
+  if (z && z.stand === stand) return kopie(z.wert);
+  const vorher = stand;
+  const wert = await laden();
+  if (vorher === stand) zwischen.set(schluessel, { stand: vorher, wert: kopie(wert) });
+  return wert;
 }
 
 function melden() {
@@ -102,8 +130,10 @@ function vorgaben() {
 // Alle Einträge einer Art, auch Grabsteine (geloescht: true).
 export async function alle(art) {
   pruefeArt(art);
-  const t = await transaktion([art], 'readonly');
-  return warte(t.objectStore(art).getAll());
+  return zwischengespeichert(art, async () => {
+    const t = await transaktion([art], 'readonly');
+    return warte(t.objectStore(art).getAll());
+  });
 }
 
 // Speichert einen Eintrag. Fehlt die id, wird eine vergeben. Gibt eine Kopie zurück.
@@ -138,6 +168,12 @@ export async function loeschen(art, id) {
 // Lädt die Einstellungen. Fehlende Werte kommen aus den Vorgaben.
 // Beim allerersten Laden werden die Vorgaben gespeichert, damit 'start' fest bleibt.
 export async function einstellungenLaden() {
+  // Normalfall nur lesen (eine schreibende Transaktion würde andere Lesevorgänge ausbremsen)
+  const vorhanden = await zwischengespeichert(EINSTELLUNGEN_SCHLUESSEL, async () => {
+    const lesen = await transaktion(['einstellungen'], 'readonly');
+    return warte(lesen.objectStore('einstellungen').get(EINSTELLUNGEN_SCHLUESSEL));
+  });
+  if (vorhanden !== undefined) return { ...vorgaben(), ...vorhanden };
   const t = await transaktion(['einstellungen'], 'readwrite');
   const speicher = t.objectStore('einstellungen');
   const gespeichert = await warte(speicher.get(EINSTELLUNGEN_SCHLUESSEL));

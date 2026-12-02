@@ -300,7 +300,7 @@ export async function zeigen(ziel, kontext) {
   // Fokus merken, falls er im Bereich liegt, und nach dem Zeichnen zurücksetzen
   const merkeFokus = ziel.contains(document.activeElement) ? document.activeElement.id : '';
 
-  ziel.replaceChildren(zeitSegment('abwesenheiten'), kopf, urlaubKarte, el('div', { klasse: 'karte-aktion' }, [eintragen]), inhalt, feiertageSektion);
+  ziel.replaceChildren(kopf, zeitSegment('abwesenheiten'), urlaubKarte, el('div', { klasse: 'karte-aktion' }, [eintragen]), inhalt, feiertageSektion);
 
   if (merkeFokus && merkeFokus !== 'ansicht') {
     document.getElementById(merkeFokus)?.focus({ preventScroll: true });

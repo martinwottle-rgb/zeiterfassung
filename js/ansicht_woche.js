@@ -196,7 +196,9 @@ export async function zeigen(ziel, kontext) {
     </section>
   `;
 
-  ziel.prepend(zeitSegment('woche'));
+  // Kopf zuerst, darunter das Segment (Lupe und Zahnrad sitzen im Kopf)
+  const kopfOben = ziel.querySelector('header.kopf');
+  if (kopfOben) kopfOben.after(zeitSegment('woche')); else ziel.prepend(zeitSegment('woche'));
   const liste = ziel.querySelector('.liste');
   liste.addEventListener('click', (e) => {
     const zeile = e.target.closest('button[data-datum]');

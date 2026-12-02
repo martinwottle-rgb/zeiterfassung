@@ -1,5 +1,5 @@
 // Start, Darstellung, Hash-Navigation, Sheet-Hilfe und Neuzeichnen der Ansichten.
-import { alle, bildLaden, einstellungenLaden, einstellungenSpeichern, exportieren } from './speicher.js';
+import { alle, bildLaden, einstellungenLaden, einstellungenSpeichern, exportieren, zwischenspeicherLeeren } from './speicher.js';
 import * as speicher from './speicher.js'; // bildLaden kommt aus speicher.js, wird zur Laufzeit geprüft (typeof)
 import { heute, jetztMinuten } from './zeit.js';
 import { mitternachtPruefen } from './stempeln.js';
@@ -383,6 +383,39 @@ function fokusWiederherstellen(merk) {
   treffer?.focus({ preventScroll: true });
 }
 
+// Unter 900 px sitzen Lupe und Zahnrad rechts oben im Kopf der Ansicht statt frei darüber (spart eine Zeile).
+// Hat eine Ansicht keinen Kopf, bleiben die schwebenden Knöpfe sichtbar.
+const SCHWEBEND = [...document.querySelectorAll('body > .rahmen > a.zahnrad')];
+function symboleInKopf(name) {
+  const kopf = ansicht.querySelector(':scope > header.kopf');
+  document.body.classList.toggle('symbole-im-kopf', Boolean(kopf));
+  if (!kopf || kopf.querySelector('.kopf-symbole')) return;
+  const huelle = document.createElement('div');
+  huelle.className = 'kopf-symbole';
+  for (const link of SCHWEBEND) {
+    const kopie = link.cloneNode(true);
+    kopie.className = 'kopf-symbol';
+    kopie.querySelector('.zahnrad-text')?.remove();
+    if (kopie.dataset.ziel === (REITER_VON[name] ?? name)) kopie.setAttribute('aria-current', 'page');
+    else kopie.removeAttribute('aria-current');
+    huelle.append(kopie);
+  }
+  kopf.firstElementChild ? kopf.firstElementChild.after(huelle) : kopf.append(huelle);
+}
+
+// Nach dem ersten Zeichnen alle Ansichtsmodule im Leerlauf laden, damit der erste Klick auf einen Reiter
+// nicht erst das Modul holen und übersetzen muss.
+const VORLADEN = ['heute', 'woche', 'monat', 'abwesenheiten', 'reisen', 'belege', 'kontakte', 'suche', 'einstellungen', 'auswertung', 'ablage'];
+function ansichtenVorladen() {
+  const leerlauf = window.requestIdleCallback ?? ((f) => setTimeout(f, 300));
+  let i = 0;
+  const naechste = () => {
+    if (i >= VORLADEN.length) return;
+    import(`./ansicht_${VORLADEN[i++]}.js`).catch(() => {}).finally(() => leerlauf(naechste));
+  };
+  leerlauf(naechste);
+}
+
 // Zeichnet die Ansicht aus dem Hash neu. Behält Bildlaufposition, Fokus nur bei Ansichtswechsel.
 async function zeichnen() {
   const token = ++laufend;
@@ -404,13 +437,11 @@ async function zeichnen() {
   let einst;
   let daten;
   try {
-    einst = await einstellungenLaden();
+    // parallel laden statt nacheinander
+    const [e, bloecke, abwesenheiten] = await Promise.all([einstellungenLaden(), alle('bloecke'), alle('abwesenheiten')]);
+    einst = e;
     if (token !== laufend) return;
-    daten = {
-      bloecke: await alle('bloecke'),
-      abwesenheiten: await alle('abwesenheiten'),
-      einstellungen: einst,
-    };
+    daten = { bloecke, abwesenheiten, einstellungen: einst };
   } catch (e) {
     console.error(e);
     if (token !== laufend) return;
@@ -456,6 +487,7 @@ async function zeichnen() {
     }
   }
   if (token !== laufend) return;
+  symboleInKopf(name);
 
   if (wechsel) {
     window.scrollTo(0, 0);
@@ -890,6 +922,7 @@ window.addEventListener('daten-geaendert', (e) => {
 });
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible') return;
+  zwischenspeicherLeeren();   // anderes Fenster oder Tab könnte geschrieben haben
   try {
     await mitternachtPruefen();
   } catch (e) {
@@ -1032,5 +1065,6 @@ setInterval(() => {
     eingangUebernehmen().catch(() => {});
   }
   naechsteMinute();
-  zeichnen();
+  await zeichnen();
+  ansichtenVorladen();
 })();

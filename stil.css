@@ -836,6 +836,27 @@ a.segment-teil:focus-visible { outline: 2px solid var(--akzent); outline-offset:
 @media (max-width: 899px) {
   .rahmen { padding-top: calc(env(safe-area-inset-top) + 68px); }
   .kopf { top: calc(env(safe-area-inset-top) + 68px); }
+  /* Hat die Ansicht einen Kopf, sitzen Lupe und Zahnrad darin: keine freie Zeile mehr darüber */
+  body.symbole-im-kopf .rahmen { padding-top: calc(env(safe-area-inset-top) + 12px); }
+  body.symbole-im-kopf .kopf { top: calc(env(safe-area-inset-top) + 12px); }
+  body.symbole-im-kopf > .rahmen > a.zahnrad { display: none; }
+  body.symbole-im-kopf .kopf > div:first-child { flex: 1 1 0; min-width: 0; }
+  .kopf-symbole { order: 1; display: flex; gap: 2px; margin: -8px -10px -8px auto; }
+  body.symbole-im-kopf .kopf > .aktionen { order: 2; flex-basis: 100%; justify-content: flex-start; }
+  .kopf-symbol {
+    width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+    color: var(--text-2); text-decoration: none; transition: transform 120ms ease-out;
+  }
+  .kopf-symbol svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .kopf-symbol:active { transform: scale(.97); }
+  .kopf-symbol[aria-current="page"] { color: var(--akzent-schrift); }
+  .kopf-symbol:focus-visible { outline: 2px solid var(--akzent); outline-offset: 2px; }
+  /* Kontakte: Auswertungen und Kontakt erfassen in einer Zeile */
+  .kopf .aktionen:has([data-auswerten]) { flex-wrap: nowrap; width: 100%; }
+  .kopf .aktionen:has([data-auswerten]) .knopf { flex: 1 1 0; min-width: 0; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+}
+@media (min-width: 900px) {
+  .kopf-symbole { display: none; }
 }
 
 /* Ab 900 px: Eintrag unten in der Seitenleiste, Text sichtbar */
@@ -1385,4 +1406,9 @@ button.auswertung-zeile { width: 100%; background: transparent; font: inherit; c
   .belege-leiste-art { flex: 1 1 auto; min-width: 0; }
   .belege-leiste-art > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .belege-leiste-art select { width: 100%; min-width: 0; padding-inline: 10px; }
+}
+
+/* Lange Listen: Zeilen außerhalb des Bildschirms werden erst gezeichnet, wenn man hinscrollt (schneller auf dem Handy) */
+li:has(> .kontakt-zeile), li:has(> .belege-zeile), .reisen-karte {
+  content-visibility: auto; contain-intrinsic-size: auto 64px;
 }

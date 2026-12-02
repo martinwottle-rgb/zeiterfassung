@@ -265,7 +265,9 @@ export async function zeigen(ziel, kontext) {
     ${reiseAbschnitt(reise, kontext.laptop === true)}
   `;
 
-  ziel.prepend(zeitSegment('monat'));
+  // Kopf zuerst, darunter das Segment (Lupe und Zahnrad sitzen im Kopf)
+  const kopfOben = ziel.querySelector('header.kopf');
+  if (kopfOben) kopfOben.after(zeitSegment('monat')); else ziel.prepend(zeitSegment('monat'));
   ziel.dataset.monat = monatsTitel;
   if (kontext.daten.einstellungen && kontext.daten.einstellungen.name) {
     ziel.dataset.name = kontext.daten.einstellungen.name;
