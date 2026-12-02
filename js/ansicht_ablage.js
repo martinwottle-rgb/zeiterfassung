@@ -1,7 +1,7 @@
 // Ansicht Ablage (#ablage): Fotos und Dokumente zwischen Handy und Laptop. Neueste zuerst, Antippen klappt einen
 // Eintrag auf. Am Laptop ist der ganze Inhalt eine Ablagefläche für Dateien. Beim Öffnen gelten alle Einträge als gesehen.
 import { alle, loeschen } from './speicher.js';
-import { dateiHerunterladen, dateiLaden } from './ablage.js';
+import { alleHerunterladen, dateiHerunterladen, dateiLaden } from './ablage.js';
 import { ablegenOeffnen, dateienZiehen, groesseText } from './ablage_sheet.js';
 
 const GESEHEN_MERKEN = 'ablage-gesehen';
@@ -197,6 +197,24 @@ function inhaltBauen(eintrag, kontext) {
   box.append(dateien);
 
   const aktionen = el('div', 'karte-aktion');
+  const anzahl = (eintrag.dateien ?? []).length;
+  if (anzahl > 1) {
+    const alleKnopf = el('button', 'knopf knopf-karte', `Alle ${anzahl} herunterladen`);
+    alleKnopf.type = 'button';
+    alleKnopf.dataset.alleHerunterladen = '';
+    alleKnopf.addEventListener('click', async () => {
+      meldung.hidden = true;
+      alleKnopf.disabled = true;
+      try {
+        await alleHerunterladen(eintrag.dateien);
+      } catch (e) {
+        melden(meldung, e?.message || 'Die Dateien konnten nicht geladen werden.');
+      } finally {
+        alleKnopf.disabled = false;
+      }
+    });
+    aktionen.append(alleKnopf);
+  }
   if (kontext.laptop && eintrag.eingang) {
     const ordner = el('button', 'knopf knopf-karte', 'Ordner öffnen');
     ordner.type = 'button';

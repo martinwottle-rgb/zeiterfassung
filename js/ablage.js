@@ -95,6 +95,27 @@ export async function dateiHerunterladen(datei) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+// Alle Dateien eines Eintrags herunterladen: erst alle laden (fehlt eine, passiert nichts), dann nacheinander
+// mit kleiner Pause speichern, damit der Browser keinen Download verschluckt. Gibt die Anzahl zurück.
+export async function alleHerunterladen(dateien, pause = 350) {
+  const liste = [...(dateien ?? [])];
+  const blobs = await Promise.all(liste.map((d) => dateiLaden(d).catch(() => null)));
+  const fehlt = blobs.filter((b) => !b).length;
+  if (fehlt) throw new Error(`${fehlt} von ${liste.length} Dateien sind noch nicht da. Bitte gleich noch einmal versuchen.`);
+  for (let i = 0; i < liste.length; i += 1) {
+    const url = URL.createObjectURL(blobs[i]);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = liste[i].name || `Datei ${i + 1}`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (i < liste.length - 1) await new Promise((r) => setTimeout(r, pause));
+  }
+  return liste.length;
+}
+
 // Nur am Laptop: Einträge vom Handy, die noch nicht im Eingang liegen, dorthin speichern und markieren.
 // Fehlt eine Datei noch (Abgleich läuft), bleibt der Eintrag für den nächsten Durchlauf offen.
 let laeuft = false;
