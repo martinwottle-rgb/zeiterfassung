@@ -546,6 +546,14 @@ input[type="checkbox"][role="switch"]:disabled { opacity: .4; cursor: default; }
 .einstellung-reihe { display: flex; align-items: center; gap: 10px; max-width: 100%; }
 .einstellung-wert > .fehler { text-align: right; }
 input.einstellung-eingabe { width: 11rem; max-width: 100%; text-align: right; }
+/* Token und Passwort: Augen-Knopf zum Anzeigen */
+.geheim-feld { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; }
+.geheim-feld input.einstellung-eingabe { width: 9.5rem; }
+.auge-knopf { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -10px -6px 0; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--text-2, #6e6e73); cursor: pointer; }
+.auge-knopf svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.auge-knopf[aria-pressed="true"] { color: var(--akzent, #d7261e); }
+.auge-knopf:focus-visible { outline: 2px solid var(--akzent, #d7261e); outline-offset: 2px; }
 .liste-zentriert { justify-content: center; }
 .datei-eingabe { max-width: 60%; }
 

@@ -125,6 +125,29 @@ function zeile(feldId, titel, eingabe) {
   };
 }
 
+// Geheimes Feld (Token, Passwort) mit Augen-Knopf daneben: zeigt den Wert an oder blendet ihn wieder aus.
+// Gibt die Hülle zurück, die statt des Eingabefelds an zeile() geht.
+const AUGE_OFFEN = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>';
+const AUGE_ZU = `${AUGE_OFFEN}<path d="M4 4l16 16"/>`;
+export function geheimFeld(eingabe, name) {
+  const knopf = document.createElement('button');
+  knopf.type = 'button';
+  knopf.className = 'auge-knopf';
+  const setzen = (sichtbar) => {
+    eingabe.type = sichtbar ? 'text' : 'password';
+    knopf.setAttribute('aria-pressed', String(sichtbar));
+    knopf.setAttribute('aria-label', `${name} ${sichtbar ? 'ausblenden' : 'anzeigen'}`);
+    knopf.title = sichtbar ? 'Ausblenden' : 'Anzeigen';
+    knopf.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${sichtbar ? AUGE_ZU : AUGE_OFFEN}</svg>`;
+  };
+  setzen(false);
+  knopf.addEventListener('click', () => setzen(eingabe.type === 'password'));
+  const huelle = document.createElement('span');
+  huelle.className = 'geheim-feld';
+  huelle.append(eingabe, knopf);
+  return huelle;
+}
+
 // Eine Gruppe: kleine Überschrift über einer Liste, optional mit Fußnote.
 function gruppe(titel, zeilen, fuss = []) {
   return el('section', { klasse: 'gruppe' }, [
@@ -676,7 +699,7 @@ export async function zeigen(ziel, kontext) {
     value: einrichtung.token ?? '',
     klasse: 'einstellung-eingabe',
   });
-  const tokenZeile = zeile('abgleich-token', 'Token', tokenEingabe);
+  const tokenZeile = zeile('abgleich-token', 'Token', geheimFeld(tokenEingabe, 'Token'));
   tokenEingabe.addEventListener('change', () => {
     einrichtungFeldSichern('abgleich-token', 'token', tokenEingabe.value.trim(), tokenZeile.fehler, tokenEingabe);
   });
@@ -689,7 +712,7 @@ export async function zeigen(ziel, kontext) {
     value: einrichtung.passwort ?? '',
     klasse: 'einstellung-eingabe',
   });
-  const passwortZeile = zeile('abgleich-passwort', 'Passwort für die Verschlüsselung', passwortEingabe);
+  const passwortZeile = zeile('abgleich-passwort', 'Passwort für die Verschlüsselung', geheimFeld(passwortEingabe, 'Passwort'));
   passwortEingabe.addEventListener('change', () => {
     einrichtungFeldSichern('abgleich-passwort', 'passwort', passwortEingabe.value, passwortZeile.fehler, passwortEingabe);
   });
