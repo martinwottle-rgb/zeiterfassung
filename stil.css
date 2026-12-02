@@ -843,6 +843,10 @@ a.segment-teil:focus-visible { outline: 2px solid var(--akzent); outline-offset:
   body.symbole-im-kopf .kopf > div:first-child { flex: 1 1 0; min-width: 0; }
   .kopf-symbole { order: 1; display: flex; gap: 2px; margin: -8px -10px -8px auto; }
   body.symbole-im-kopf .kopf > .aktionen { order: 2; flex-basis: 100%; justify-content: flex-start; }
+  /* Heute: Abgleich-Etikett in eigene Zeile unter dem Datum, sonst quetscht es das Datum */
+  body.symbole-im-kopf .kopf > .abgleich-etikett { order: 2; margin-right: auto; }
+  body.symbole-im-kopf .kopf:has(> .abgleich-etikett:not([hidden])) { row-gap: 8px; }
+  body.symbole-im-kopf .kopf:has(> .abgleich-etikett) > div:first-child { flex-basis: calc(100% - 120px); }
   .kopf-symbol {
     width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
     color: var(--text-2); text-decoration: none; transition: transform 120ms ease-out;
