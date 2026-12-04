@@ -290,7 +290,13 @@ export async function zeigen(ziel, kontext) {
     }
   });
 
-  ziel.querySelector('[data-pdf]').addEventListener('click', () => window.print());
+  // Der Browser schlägt den Seitentitel als Dateinamen vor, deshalb heißt die Seite während des Druckens wie der Stundenzettel.
+  ziel.querySelector('[data-pdf]').addEventListener('click', () => {
+    const titelVorher = document.title;
+    document.title = ['Stundenzettel', monatsTitel, ziel.dataset.name].filter(Boolean).join(' ');
+    window.addEventListener('afterprint', () => { document.title = titelVorher; }, { once: true });
+    window.print();
+  });
 
   // Reisekosten: Tag öffnen, Reise eintragen, Tabelle erstellen
   const reiseBox = ziel.querySelector('.reise-abschnitt');
