@@ -45,3 +45,8 @@ export function feiertag(d) {
   const jahr = Number(d.slice(0, 4));
   return feiertageBW(jahr).get(d) ?? null;
 }
+
+// Heiligabend und Silvester: in der Firma halbe Arbeitstage (Soll halbiert, mit halbem Urlaubstag 0).
+export function halberArbeitstag(d) {
+  return d.slice(5) === '12-24' || d.slice(5) === '12-31';
+}

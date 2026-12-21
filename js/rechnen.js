@@ -1,7 +1,7 @@
 // Rechnen: Soll, Ist, Saldo, Urlaub, Stempelzustand, Hinweise.
 // Reine Funktionen: keine Seiteneffekte, Eingaben bleiben unverändert, kein Date.now().
 import { addTage, wochentag, tageImMonat, dauer } from './zeit.js';
-import { feiertag } from './feiertage.js';
+import { feiertag, halberArbeitstag } from './feiertage.js';
 
 // Nur Einträge, die nicht gelöscht sind (Grabsteine ausfiltern).
 export function aktiv(liste) {
@@ -93,11 +93,13 @@ export function abwesenheitAm(abw, d) {
 // Soll des Tages: 0 an Feiertagen, bei Abwesenheit reduziert, Überstundenabbau behält das Soll.
 export function sollMinuten(d, einst, abw) {
   if (feiertag(d)) return 0;
-  const basis = einst.sollMinuten[wochentag(d)];
+  // Heiligabend und Silvester zählen nur als halber Arbeitstag; ein halber Urlaubstag deckt sie ganz ab.
+  const halb = halberArbeitstag(d);
+  const basis = einst.sollMinuten[wochentag(d)] / (halb ? 2 : 1);
   const a = abwesenheitAm(abw, d);
   if (!a || a.art === 'ueberstunden') return basis;
   if (a.art === 'urlaub' || a.art === 'krank' || a.art === 'sonstiges') {
-    return a.halbtag ? basis / 2 : 0;
+    return a.halbtag && !halb ? basis / 2 : 0;
   }
   return basis;
 }
