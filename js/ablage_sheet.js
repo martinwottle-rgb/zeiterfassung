@@ -2,6 +2,7 @@
 // Am Laptop heißt das Sheet „Datei aufs Handy“ und hat keine Kamera-Taste. dateienZiehen macht ein Element zur Ablagefläche.
 import { alle } from './speicher.js';
 import { ARTEN, ablageAnlegen } from './ablage.js';
+import { uploadErwarten } from './hochladen.js';
 
 const DATEI_AUSWAHL = 'image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.msg,.eml';
 
@@ -229,8 +230,10 @@ export async function ablegenOeffnen(kontext, startDateien = []) {
         reiseId: reise?.reiseId ?? null,
         original: originalEl.checked,
         quelle: laptop ? 'laptop' : 'handy',
+        beiDatei: (nr, von) => { ablegenKnopf.textContent = von > 1 ? `Wird vorbereitet ${nr}/${von}` : 'Wird vorbereitet …'; },
       });
       kontext.sheet.schliessen();
+      if (kontext.abgleichStatus().eingerichtet) uploadErwarten(dateien.length);
       kontext.abgleichJetzt();
     } catch (e) {
       fehler.textContent = e?.message || 'Ablegen hat nicht geklappt. Bitte noch einmal versuchen.';

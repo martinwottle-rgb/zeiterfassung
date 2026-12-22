@@ -3,7 +3,7 @@
 // Danach die Bilder: jedes noch nicht hochgeladene Bild als eigene verschlüsselte Datei.
 // Token und Passwort bleiben auf dem Gerät (localStorage) und gehen nie in Logs oder den Export.
 
-import { exportieren, importieren, bilderOhneUpload, bildHochgeladen, bildLaden, bildAblegen } from './speicher.js';
+import { alle, exportieren, importieren, bilderOhneUpload, bildHochgeladen, bildLaden, bildAblegen } from './speicher.js';
 import { verschluesseln, entschluesseln, b64Utf8AusText, textAusB64Utf8 } from './krypto.js';
 
 const EINRICHTUNG_SCHLUESSEL = 'zeit.abgleich';
@@ -174,11 +174,32 @@ async function abgleichenEinmal(e, fetchFn, versuch) {
   return { hochgeladen: true, geholt, wiederholen: false };
 }
 
+// Wie fetch für PUT, meldet aber den Anteil der gesendeten Bytes (0 bis 1). fetch selbst kennt keinen Sendefortschritt.
+function sendenMitFortschritt(url, opt, beiAnteil) {
+  return new Promise((fertig, fehler) => {
+    const x = new XMLHttpRequest();
+    x.open(opt.method, url);
+    for (const [name, wert] of Object.entries(opt.headers ?? {})) x.setRequestHeader(name, wert);
+    x.upload.onprogress = (ev) => { if (ev.lengthComputable && ev.total) beiAnteil(ev.loaded / ev.total); };
+    x.onload = () => fertig({ ok: x.status >= 200 && x.status < 300, status: x.status });
+    x.onerror = () => fehler(new Error('Netz'));
+    x.onabort = x.onerror;
+    x.send(opt.body);
+  });
+}
+
+// Stand des Hochladens der Ablage-Dateien für den Balken (hochladen.js)
+function uploadMelden(detail) {
+  window.dispatchEvent(new CustomEvent('upload-stand', { detail }));
+}
+
 // Ein Bild als eigene verschlüsselte Datei hochladen (ohne sha: gibt es die Datei schon, kommt 422).
 // Gibt true zurück, wenn das Bild danach auf GitHub liegt.
-async function bildHochladen(e, fetchFn, bild) {
+async function bildHochladen(e, fetchFn, bild, beiAnteil) {
   const inhalt = await verschluesseln({ typ: bild.typ, daten: bild.daten }, e.passwort);
-  const antwort = await anfrage(fetchFn, bildAdresse(e, bild.id), {
+  // Tests geben ein eigenes fetchFn mit, dann ohne Sendefortschritt
+  const senden = beiAnteil && fetchFn === fetch ? (url, opt) => sendenMitFortschritt(url, opt, beiAnteil) : fetchFn;
+  const antwort = await anfrage(senden, bildAdresse(e, bild.id), {
     method: 'PUT',
     headers: kopf(e.token, true),
     cache: 'no-store',
@@ -193,15 +214,37 @@ async function bildHochladen(e, fetchFn, bild) {
 async function bilderAbgleichen(e, fetchFn) {
   let bilderHochgeladen = 0;
   let bilderOffen = 0;
-  for (const bild of await bilderOhneUpload()) {
+  const offen = await bilderOhneUpload();
+  if (!offen.length) return { bilderHochgeladen, bilderOffen };
+  // Der Balken zählt nur Dateien der Ablage, nach Größe gewichtet (Belegfotos laufen still mit)
+  const ablageIds = new Set((await alle('ablage')).filter((a) => !a.geloescht)
+    .flatMap((a) => (a.dateien ?? []).map((d) => d.bildId)));
+  const ablage = offen.filter((b) => ablageIds.has(b.id));
+  const gesamt = ablage.reduce((n, b) => n + b.daten.length, 0) || 1;
+  let gesendet = 0;
+  let fertig = 0;
+  let ablageOffen = 0;
+  const stand = (zusatz = 0) => uploadMelden({
+    laeuft: true, anteil: (gesendet + zusatz) / gesamt, fertig, dateien: ablage.length, offen: 0,
+  });
+  if (ablage.length) stand();
+  for (const bild of offen) {
+    const zaehlt = ablageIds.has(bild.id);
     try {
-      await bildHochladen(e, fetchFn, bild);
+      await bildHochladen(e, fetchFn, bild, zaehlt ? (anteil) => stand(anteil * bild.daten.length) : null);
       await bildHochgeladen(bild.id);
       bilderHochgeladen++;
+      if (zaehlt) fertig++;
     } catch {
       bilderOffen++;
+      if (zaehlt) ablageOffen++;
+    }
+    if (zaehlt) {
+      gesendet += bild.daten.length;
+      stand();
     }
   }
+  if (ablage.length) uploadMelden({ laeuft: false, anteil: 1, fertig, dateien: ablage.length, offen: ablageOffen });
   return { bilderHochgeladen, bilderOffen };
 }
 

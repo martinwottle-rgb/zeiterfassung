@@ -5,6 +5,7 @@ import { heute, jetztMinuten } from './zeit.js';
 import { mitternachtPruefen } from './stempeln.js';
 import { abgleichen, bildHolen, einrichtungLaden } from './abgleich.js';
 import { eingangUebernehmen } from './ablage.js';
+import { balkenStarten } from './hochladen.js';
 import { abwesenheitAm, sollMinuten, stempelZustand } from './rechnen.js';
 
 const ANSICHTEN = ['heute', 'woche', 'monat', 'abwesenheiten', 'reisen', 'belege', 'kontakte', 'auswertung', 'einstellungen', 'papierkorb', 'suche', 'ablage'];
@@ -1057,6 +1058,7 @@ setInterval(() => {
   swRegistrieren();
   laptopSicherung();
   setInterval(laptopSicherung, 60 * 60 * 1000);
+  balkenStarten(() => abgleichStarten('manuell'));
   abgleichStarten('start');
   // Takt: am Laptop jede Minute, solange das Fenster sichtbar ist (Ablage vom Handy kommt schnell an), sonst alle 10 Minuten
   setInterval(() => abgleichStarten('takt'), 10 * 60 * 1000);

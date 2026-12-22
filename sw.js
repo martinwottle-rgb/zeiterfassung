@@ -1,7 +1,7 @@
 // Offline-Zwischenspeicher der Zeiterfassung.
 // Strategie: zuerst das Netz (Ã„nderungen kommen sofort an), bei Fehler der Zwischenspeicher (offline lÃ¤uft die App).
 // /api/ wird nie zwischengespeichert. Bei neuer VERSION werden alte Caches gelÃ¶scht.
-const VERSION = 'z53';
+const VERSION = 'z54';
 const CACHE = 'zeiterfassung-' + VERSION;
 const DATEIEN = [
   './',
@@ -35,6 +35,7 @@ const DATEIEN = [
   './js/ansicht_ablage.js',
   './js/ablage_sheet.js',
   './js/ablage.js',
+  './js/hochladen.js',
   './js/reisekosten_knopf.js',
   './vendor/opencv/opencv.js',
   './js/kantenerkennung.js',

@@ -52,7 +52,7 @@ function dateiName(datei, nr, typ) {
 
 // Neuen Eintrag anlegen. dateien: File/Blob-Liste. original: Fotos nicht verkleinern.
 // Wirft bei leerer Liste oder einer zu großen Datei (Meldung für den Nutzer).
-export async function ablageAnlegen({ dateien, firma = '', art = '', notiz = '', reiseId = null, original = false, quelle = 'handy' }) {
+export async function ablageAnlegen({ dateien, firma = '', art = '', notiz = '', reiseId = null, original = false, quelle = 'handy', beiDatei = null }) {
   const liste = [...(dateien ?? [])];
   if (!liste.length) throw new Error('Bitte mindestens eine Datei wählen.');
   const zuGross = liste.find((d) => !d.type?.startsWith('image/') && d.size > MAX_BYTES);
@@ -61,6 +61,7 @@ export async function ablageAnlegen({ dateien, firma = '', art = '', notiz = '',
   let nr = 0;
   for (const d of liste) {
     nr += 1;
+    beiDatei?.(nr, liste.length);
     const bildId = await bildSpeichern(d, { original: original || !d.type?.startsWith('image/') });
     const gespeichert = await bildLaden(bildId);
     if (gespeichert && gespeichert.size > MAX_BYTES) throw new Error(`„${d.name || 'Foto'}“ ist auch verkleinert noch zu groß.`);
