@@ -229,7 +229,7 @@ function verlauf(bloecke, zustand, jetzt) {
   // Stundenbeschriftung alle zwei Stunden, am Ende die letzte Stunde mit „Uhr“.
   const stunden = [];
   for (let h = stundeVon; h < stundeBis - 1; h += 2) {
-    stunden.push(`<span style="left: ${pos(h * 60)}%">${h}</span>`);
+    stunden.push(`<span${stundeBis - h <= 2 ? ' class="stunde-knapp"' : ''} style="left: ${pos(h * 60)}%">${h}</span>`);
   }
   stunden.push(`<span>${stundeBis} Uhr</span>`);
 
